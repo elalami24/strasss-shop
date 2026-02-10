@@ -1,0 +1,398 @@
+"use client"
+import {
+  Mail,
+  Phone,
+  ShoppingCart,
+  Menu,
+  X,
+  Home,
+  Store,
+  Scissors,
+  Package,
+  MessageCircle
+} from "lucide-react"
+import { Link } from "@/i18n/navigation"
+import { useState, useEffect } from "react"
+import { useTranslations, useLocale } from "next-intl"
+import SideCart from "./SideCart"
+import { FREE_SHIPPING_THRESHOLD } from "@/data/data"
+import Image from "next/image"
+import LanguageToggle from "./LanguageToggle"
+import { useCartContext } from "@/app/context/CartContext"
+import { useToast } from "@/components/ui/Toast"
+import { motion, AnimatePresence } from "framer-motion"
+
+interface SiteInfo {
+  email: string
+  phone: string
+  location: {
+    fr: string
+    ar: string
+  }
+}
+
+const Header: React.FC = () => {
+  const t = useTranslations("Header")
+  const locale = useLocale()
+  const { cartItems, updateQuantity, removeItem } = useCartContext()
+  const { showToast } = useToast()
+  const [siteInfo, setSiteInfo] = useState<SiteInfo | null>(null)
+  const [hasPacks, setHasPacks] = useState(false)
+  const [mounted, setMounted] = useState(false)
+
+  const [isMenuOpen, setIsMenuOpen] = useState(false)
+  const [isCartOpen, setIsCartOpen] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+    fetchSiteInfo()
+    checkPacks()
+  }, [])
+
+  const fetchSiteInfo = async () => {
+    try {
+      const response = await fetch("/api/site-info")
+      if (!response.ok) {
+        throw new Error("Erreur lors de la récupération des informations")
+      }
+      const data = await response.json()
+      if (data.success) {
+        setSiteInfo(data.siteInfo)
+      } else {
+        showToast(data.message || "Erreur lors du chargement des informations", "error")
+      }
+    } catch (error) {
+      showToast("Erreur lors du chargement des informations du site", "error")
+    }
+  }
+
+  const checkPacks = async () => {
+    try {
+      const response = await fetch("/api/product-packs")
+      if (response.ok) {
+        const data = await response.json()
+        if (data.success && data.data && data.data.length > 0) {
+          setHasPacks(true)
+        } else {
+          setHasPacks(false)
+        }
+      } else {
+        setHasPacks(false)
+      }
+    } catch (error) {
+      // Erreur silencieuse - par défaut, on cache les packs
+      setHasPacks(false)
+    }
+  }
+
+  const toggleMenu = () => {
+    setIsMenuOpen(!isMenuOpen)
+  }
+
+  const toggleCart = () => {
+    setIsCartOpen(!isCartOpen)
+  }
+
+  // Calcul du nombre total d'articles
+  const totalItems = cartItems.reduce((sum, item) => sum + item.quantity, 0)
+
+  const menuItems = [
+    { href: "/", label: t("navigation.home"), icon: Home },
+    {
+      href: "/shop",
+      label: t("navigation.shop"),
+      icon: Store
+    },
+    ...(hasPacks
+      ? [
+          {
+            href: "/packs",
+            label: t("navigation.packages"),
+            icon: Package
+          }
+        ]
+      : []),
+    {
+      href: "/contact",
+      label: t("navigation.contact"),
+      icon: MessageCircle
+    }
+  ]
+  return (
+    <>
+      {/* Header fixe compact */}
+      <div className="fixed top-0 left-0 right-0 bg-white shadow-lg z-50">
+        {/* Top Bar - Plus compact */}
+        <div className="bg-firstColor text-white py-1 hidden sm:block">
+          <div className="container mx-auto px-4">
+            <div className="flex justify-between items-center text-xs">
+              <div className="flex items-center space-x-4">
+                <div className="flex items-center">
+                  <Phone size={12} className="mr-1" />
+                  <span>{siteInfo?.phone || t("contact.phone")}</span>
+                </div>
+                <div className="flex items-center">
+                  <Mail size={12} className="mr-1" />
+                  <span>{siteInfo?.email || t("contact.email")}</span>
+                </div>
+              </div>
+              <div>
+                <span>
+                  {t("freeShipping", { threshold: FREE_SHIPPING_THRESHOLD })}
+                </span>
+              </div>{" "}
+            </div>
+          </div>
+        </div>
+
+        {/* Main Header - Plus compact */}
+        <div className="container mx-auto px-4 py-2">
+          <div className="flex items-center justify-between">
+            {/* Logo compact */}
+            <div className="flex items-center">
+              <div className="text-white rounded-lg mr-2 p-1">
+                <Image
+                  src="/logo.png"
+                  alt="logo"
+                  height={32}
+                  width={32}
+                  className="object-cover rounded-lg animate-bounce"
+                />
+              </div>
+              <div>
+                <h1 className="text-lg sm:text-xl font-bold font-lux text-gray-800">
+                    <span className="text-amber-600">STRASS</span> SHOP
+                </h1>
+                <p className="text-xs text-gray-400 hidden sm:block">
+                  {t("tagline")}
+                </p>
+              </div>
+            </div>
+
+            {/* Header Actions */}
+            <div className="flex items-center space-x-3">
+              {/* Language Selector */}
+              <div className="relative hidden sm:block">
+                <LanguageToggle />
+              </div>
+
+              {/* Shopping Cart */}
+              <button
+                onClick={toggleCart}
+                className="flex items-center text-gray-700 hover:text-firstColor relative transition-colors duration-200"
+                aria-label={t("cart")}
+              >
+                <ShoppingCart size={20} />
+                <span className="hidden sm:inline ml-1">{t("cart")}</span>
+                {mounted && totalItems > 0 && (
+                  <span className="absolute -top-2 -right-2 bg-firstColor text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-medium animate-pulse">
+                    {totalItems}
+                  </span>
+                )}
+              </button>
+
+              {/* Mobile Menu Button */}
+              <button
+                onClick={toggleMenu}
+                className="lg:hidden p-2 text-gray-700 hover:text-firstColor relative z-[60] transition-all duration-300"
+                aria-label={isMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
+              >
+                <div
+                  className={`transform transition-all duration-300 ${
+                    isMenuOpen ? "rotate-180" : ""
+                  }`}
+                >
+                  {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Navigation Desktop - Plus compact */}
+        <div className="bg-firstColor text-white py-2 hidden lg:block">
+          <div className="container mx-auto px-4">
+            <ul className="flex justify-center items-center space-x-8">
+              <li>
+                <Link
+                  href="/"
+                  className="hover:text-secondColor transition-colors duration-200 font-medium text-sm"
+                >
+                  {t("navigation.home")}
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/shop"
+                  className="hover:text-secondColor transition-colors duration-200 font-medium text-sm"
+                >
+                  {t("navigation.shop")}
+                </Link>
+              </li>
+              {hasPacks && (
+                <li>
+                  <Link
+                    href="/packs"
+                    className="hover:text-secondColor transition-colors duration-200 font-medium text-sm"
+                  >
+                    {t("navigation.packages")}
+                  </Link>
+                </li>
+              )}
+              <li>
+                <Link
+                  href="/contact"
+                  className="hover:text-secondColor transition-colors duration-200 font-medium text-sm"
+                >
+                  {t("navigation.contact")}
+                </Link>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      {/* Sidebar Mobile - Design moderne et compact */}
+      <AnimatePresence>
+        {isMenuOpen && (
+          <>
+            {/* Overlay avec animation */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="lg:hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-[45]"
+              onClick={toggleMenu}
+            />
+
+            {/* Sidebar */}
+            <motion.aside
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%" }}
+              transition={{ type: "spring", damping: 25, stiffness: 200 }}
+              className="lg:hidden fixed top-0 left-0 h-full w-[90%] sm:w-[85%] max-w-sm bg-gradient-to-b from-white via-gray-50 to-white shadow-2xl z-[50] overflow-hidden"
+            >
+              <div className="flex flex-col h-full">
+                {/* Header du Sidebar */}
+                <div className="relative text-black p-4 shadow-lg">
+                  <div className="absolute inset-0 "></div>
+                  <div className="relative flex items-center justify-between">
+                    <div className="flex items-center space-x-3">
+                      <div className="w-10 h-10 bg-white/20 backdrop-blur-sm rounded-lg flex items-center justify-center">
+                        <Image
+                          src="/logo.png"
+                          alt="logo"
+                          height={28}
+                          width={28}
+                          className="object-cover rounded-lg"
+                        />
+                      </div>
+                      <div>
+                        <h2 className="text-lg font-bold"><span className="text-amber-600">STRASS</span> SHOP</h2>
+                      </div>
+                    </div>
+                    <motion.button
+                      whileHover={{ scale: 1.1, rotate: 90 }}
+                      whileTap={{ scale: 0.9 }}
+                      onClick={toggleMenu}
+                      className="p-2 hover:bg-white/20 rounded-full transition-all duration-200"
+                    >
+                      <X size={22} />
+                    </motion.button>
+                  </div>
+                </div>
+
+                {/* Navigation Items */}
+                <nav className="flex-1 overflow-y-auto py-4 px-3">
+                  <ul className="space-y-2">
+                    {menuItems.map((item, index) => (
+                      <motion.li
+                        key={item.href}
+                        initial={{ opacity: 0, x: -20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: index * 0.1 }}
+                      >
+                        <Link
+                          href={item.href}
+                          onClick={() => setIsMenuOpen(false)}
+                          className="flex items-center space-x-3 px-4 py-3 rounded-xl text-gray-700 hover:bg-firstColor hover:text-white transition-all duration-200 group"
+                        >
+                          <div className="p-2 bg-gray-100 group-hover:bg-white/20 rounded-lg transition-colors">
+                            <item.icon size={20} className="text-firstColor group-hover:text-white transition-colors" />
+                          </div>
+                          <span className="font-medium text-base">{item.label}</span>
+                        </Link>
+                      </motion.li>
+                    ))}
+                  </ul>
+                </nav>
+
+                {/* Section Contact & Info */}
+                <div className="border-t border-gray-200 bg-gray-50 p-4 space-y-3">
+                  {/* Informations de contact */}
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-semibold text-gray-500 uppercase tracking-wider px-2">
+                      {t("sidebar.contact")}
+                    </h3>
+                    <motion.a
+                      href={`tel:${siteInfo?.phone || ""}`}
+                      whileTap={{ scale: 0.98 }}
+                      className="flex items-center space-x-3 px-3 py-2 bg-white rounded-lg hover:bg-firstColor hover:text-white transition-all duration-200 group"
+                    >
+                      <div className="p-1.5 bg-gray-100 group-hover:bg-white/20 rounded-lg">
+                        <Phone size={16} className="text-firstColor group-hover:text-white transition-colors" />
+                      </div>
+                      <span className="text-sm font-medium text-gray-700 group-hover:text-white transition-colors">
+                        {siteInfo?.phone || t("contact.phone")}
+                      </span>
+                    </motion.a>
+                    <motion.a
+                      href={`mailto:${siteInfo?.email || ""}`}
+                      whileTap={{ scale: 0.98 }}
+                      className="flex items-center space-x-3 px-3 py-2 bg-white rounded-lg hover:bg-firstColor hover:text-white transition-all duration-200 group"
+                    >
+                      <div className="p-1.5 bg-gray-100 group-hover:bg-white/20 rounded-lg">
+                        <Mail size={16} className="text-firstColor group-hover:text-white transition-colors" />
+                      </div>
+                      <span className="text-sm font-medium text-gray-700 group-hover:text-white transition-colors truncate">
+                        {siteInfo?.email || t("contact.email")}
+                      </span>
+                    </motion.a>
+                  </div>
+
+                  {/* Language Toggle */}
+                  <div className="pt-2 border-t border-gray-200">
+                    <div className="px-2 mb-2">
+                      <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
+                        {t("sidebar.language")}
+                      </span>
+                    </div>
+                    <div className="px-1">
+                      <LanguageToggle />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Spacer plus petit pour compenser le header fixe */}
+      <div className="h-20 sm:h-24"></div>
+
+      {/* Side Cart */}
+      <SideCart
+        isOpen={isCartOpen}
+        onClose={() => setIsCartOpen(false)}
+        items={cartItems}
+        onUpdateQuantity={updateQuantity}
+        onRemoveItem={removeItem}
+      />
+    </>
+  )
+}
+
+export default Header
